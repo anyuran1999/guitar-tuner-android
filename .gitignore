@@ -15,10 +15,11 @@
 /signing/
 keystore.properties
 
-# 构建产物与 APK
+# 构建产物与 APK（唯一例外：官方签名安装包，供 README 下载按钮使用）
 *.apk
 *.aab
 *.zip
+!app-release-signed.apk
 
 # 本地调试/工具文件
 *.png.bak
