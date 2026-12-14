@@ -57,13 +57,15 @@ app/src/main/java/com/xtgxiso/guitartuner/
 需要 JDK 17 + Android SDK Platform 35 / Build Tools 35.0.0。
 
 - **Android Studio**：打开工程根目录，等待 Gradle Sync，Run 或 `Build > Generate Signed Bundle/APK`。
-- **命令行**：确保本机有 Gradle 8.9（仓库不含 `gradle-wrapper.jar` 二进制），执行：
+- **命令行**：仓库已包含 Gradle Wrapper（8.9），无需预装 Gradle：
 
 ```bash
 export JAVA_HOME=/path/to/jdk-17
 export PATH="$JAVA_HOME/bin:$PATH"
-gradle assembleRelease
+./gradlew assembleRelease          # Windows 用 gradlew.bat
 ```
+
+> 首次运行 Wrapper 会从 Gradle 官方下载 8.9 发行版；国内网络较慢时，可把 `gradle/wrapper/gradle-wrapper.properties` 里的 `distributionUrl` 换成腾讯云镜像 `https://mirrors.cloud.tencent.com/gradle/gradle-8.9-bin.zip`。
 
 `assembleRelease` 产出未签名包 `app/build/outputs/apk/release/app-release-unsigned.apk`，需用你自己的 keystore 签名后才能安装：
 
