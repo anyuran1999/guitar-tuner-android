@@ -9,7 +9,7 @@
   <a href="#chinese">🇨🇳 中文</a> &nbsp;|&nbsp; <a href="#english">🇺🇸 English</a>
 </p>
 
-<a href="https://github.com/anyuran1999/guitar-tuner-android/raw/main/app-release-signed.apk"><img alt="下载 APK" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Download%20APK%20%7C%207.74MB-2ea44f?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="https://github.com/anyuran1999/guitar-tuner-android/raw/main/app-release-signed.apk"><img alt="下载 APK" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Download%20APK%20%7C%207.76MB-2ea44f?style=for-the-badge&logo=android&logoColor=white"></a>
 
 <p><sub>Android 10+ · v3 签名 · SHA-256 校验见下方 / see checksum below</sub></p>
 
@@ -25,11 +25,11 @@
 
 ### 📥 下载安装
 
-- 点击页面顶部的绿色 **下载 APK** 按钮，下载 `app-release-signed.apk`（约 7.74MB）。
+- 点击页面顶部的绿色 **下载 APK** 按钮，下载 `app-release-signed.apk`（约 7.76MB）。
 - 传到手机后点击安装；首次安装需在系统设置中允许"安装未知来源应用"。
 - **官方包校验值（SHA-256）**：
   ```
-  ba563cb05c7090c90132b0dfeb7e18997e58b7d5a0f294f420e13f0a51de0ca7
+  6fa04a0703da134a3890effce71626fcd6222a9c8f23cf1d07befe554705d212
   ```
   安装前可用任意哈希校验工具核对，确保下载的包未被篡改。
 
@@ -38,7 +38,8 @@
 - **音高识别**：AudioRecord 实时采集麦克风（44.1kHz / 单声道 / PCM16），纯 Kotlin 实现的 YIN 算法，差分 + 累积均值归一化 + 抛物线插值，音高精度 ±3 音分，弹响后约 46ms 出结果。
 - **低音优化**：检测周期上限按 70Hz 设定，完整覆盖 6 弦 E2（82.41Hz），避免低频误判到低八度。
 - **六弦识别**：自动匹配 E2/A2/D3/G3/B3/E4；支持自动识别弦与手动选弦两种模式。
-- **交互表盘**：Canvas 自绘指针表盘，偏低左偏红、偏高右偏红、±5 音分居中变绿；大字号显示音名、弦号与实时频率。
+- **交互表盘**：参考图风格的大号拱形表盘（Canvas 自绘，两侧吉他琴头装饰），偏低左偏、偏高右偏、±5 音分居中变绿；大字号显示音名、弦号与音分状态。
+- **读数保持**：拨弦声音衰减后，最后一次有效读数保持显示约 3 秒，不再"闪一下就归零"，方便从容判读与微调；连续多帧稳定后标记"IN TUNE / 已锁定"。
 - **降噪与延迟**：RMS 能量门 + YIN 置信度双层过滤，灵敏度三档可调，轻度平滑抑制跳针。
 - **设置项**：A4 基准音 430–450Hz、深浅色跟随系统、灵敏度低/中/高三档。
 - **息屏调音**：microphone 类型前台服务 + 唤醒锁，息屏持续运行；来电或第三方占用音频时自动暂停、焦点恢复后续采。
@@ -80,7 +81,9 @@ app/src/main/java/com/xtgxiso/guitartuner/
 ├── data/                        # 六弦模型 / 读数模型 / 设置存储
 ├── service/                     # 前台服务（息屏持续调音）
 ├── util/AppIntegrity.kt         # 签名完整性校验
-└── ui/                          # 主题 / 指针表盘 / 调音页 / 设置页
+└── ui/
+    ├── theme/                   # 浅色/深色主题与参考图配色
+    └── tuner/                   # TunerScreen / TuningGauge / GuitarHeadstock / ViewModel
 ```
 
 ### 🔨 自行编译
@@ -119,11 +122,11 @@ A **fully offline** Android guitar tuner: open and tune, with no network, no acc
 
 ### 📥 Download & Install
 
-- Click the green **Download APK** button at the top of this page to get `app-release-signed.apk` (about 7.74 MB).
+- Click the green **Download APK** button at the top of this page to get `app-release-signed.apk` (about 7.76 MB).
 - Transfer it to your phone and tap to install; you may need to allow "install unknown apps" on first install.
 - **Official package checksum (SHA-256)**:
   ```
-  ba563cb05c7090c90132b0dfeb7e18997e58b7d5a0f294f420e13f0a51de0ca7
+  6fa04a0703da134a3890effce71626fcd6222a9c8f23cf1d07befe554705d212
   ```
   Verify with any hash tool before installing to ensure the package has not been tampered with.
 
@@ -132,7 +135,8 @@ A **fully offline** Android guitar tuner: open and tune, with no network, no acc
 - **Pitch detection**: Real-time microphone capture via AudioRecord (44.1 kHz / mono / PCM16), with a pure-Kotlin YIN implementation — difference function + cumulative mean normalization + parabolic interpolation. Accuracy ±3 cents, response in about 46 ms.
 - **Low-note optimization**: The search window covers down to 70 Hz, fully including the 6th string E2 (82.41 Hz), avoiding octave errors.
 - **Six-string tuning**: Auto-matches E2/A2/D3/G3/B3/E4; supports both auto-detect and manual string selection.
-- **Analog-style gauge**: Canvas-drawn needle meter — needle left/red when flat, right/red when sharp, centered/green within ±5 cents; large note name, string number, and live frequency.
+- **Analog-style gauge**: A large Canvas-drawn arc meter inspired by the reference design (with guitar-headstock decorations on both sides) — indicator left when flat, right when sharp, centered/green within ±5 cents; large note name, string number, and cents status.
+- **Reading hold**: After a pluck fades, the last valid reading stays on screen for about 3 seconds instead of flashing away, giving you time to read and fine-tune; consecutive stable frames mark "IN TUNE / locked".
 - **Noise filtering & low latency**: Dual filtering via RMS energy gate + YIN confidence, three sensitivity levels, and light smoothing to prevent needle jitter.
 - **Settings**: A4 reference 430–450 Hz, light/dark/follow-system, and three sensitivity levels.
 - **Screen-off tuning**: microphone-type foreground service + wake lock keeps tuning running with the screen off; automatically pauses on incoming calls or when another app takes audio focus, and resumes afterwards.
@@ -174,7 +178,9 @@ app/src/main/java/com/xtgxiso/guitartuner/
 ├── data/                        # String model / reading model / settings store
 ├── service/                     # Foreground service (screen-off tuning)
 ├── util/AppIntegrity.kt         # Signature integrity check
-└── ui/                          # Theme / gauge / tuner screen / settings screen
+└── ui/
+    ├── theme/                   # Light/dark theme & reference-style palette
+    └── tuner/                   # TunerScreen / TuningGauge / GuitarHeadstock / ViewModel
 ```
 
 ### 🔨 Build from Source

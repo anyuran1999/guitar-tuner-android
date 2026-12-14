@@ -24,6 +24,8 @@
     <string name="status_in_tune">音准，保持！</string>
     <string name="status_too_low">音偏低，请拧紧琴弦 ↑</string>
     <string name="status_too_high">音偏高，请拧松琴弦 ↓</string>
+    <string name="status_holding">读数已保持，可继续微调</string>
+    <string name="status_locked">音准已锁定，调音完成 ✓</string>
     <string name="in_tune_hint">±5 音分内视为准确</string>
     <string name="cent_unit">音分</string>
     <string name="hz_unit">Hz</string>

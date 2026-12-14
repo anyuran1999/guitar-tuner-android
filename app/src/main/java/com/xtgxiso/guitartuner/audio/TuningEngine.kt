@@ -27,10 +27,18 @@ import kotlin.math.sqrt
 /**
  * 调音引擎（全局单例）：串联采集 → 降噪 → YIN 检测 → 弦匹配 → 读数发射。
  * 由前台服务持有生命周期，UI 只观察 StateFlow，不直接碰 AudioRecord。
+ *
+ * 关键体验设计：拨弦后声音会快速衰减，若静音即清空读数，指针只会"闪一下"。
+ * 因此引入 HOLD_MS 保持窗口——最后一次有效读数会停留一段时间供用户判读，
+ * 并用连续帧一致性判定"已锁定"，避免刚起振的抖动误导。
  */
 object TuningEngine {
 
     enum class EngineState { IDLE, RUNNING, PAUSED }
+
+    private const val HOLD_MS = 3000L        // 声音消失后读数保持显示 3 秒
+    private const val STABLE_FRAMES = 6      // 连续 6 帧音分接近即判定稳定
+    private const val STABLE_CENTS = 2.5f    // 稳定判定的音分容差
 
     private val source = MicrophoneAudioSource()
     private val detector = YinPitchDetector(threshold = 0.15f)
@@ -56,6 +64,10 @@ object TuningEngine {
     @Volatile var manualString: Int = 6
 
     private var smoothedFrequency = 0f
+    private var lastGoodReading: TunerReading? = null
+    private var lastGoodAtMs = 0L
+    private var stableFrames = 0
+    private var lastStableCents = 0f
 
     fun configure(a4: Float, sensitivity: Sensitivity, mode: TuningMode, manualString: Int) {
         val modeChanged = mode != tuningMode || manualString != this.manualString
@@ -63,10 +75,7 @@ object TuningEngine {
         this.sensitivity = sensitivity
         tuningMode = mode
         this.manualString = manualString
-        if (modeChanged) {
-            smoothedFrequency = 0f
-            _readings.value = null
-        }
+        if (modeChanged) resetReadout()
     }
 
     fun start(context: Context) {
@@ -85,7 +94,7 @@ object TuningEngine {
         fm.onFocusLost = {
             if (loopJob?.isActive == true) {
                 source.stop()
-                _readings.value = null
+                resetReadout()
                 _state.value = EngineState.PAUSED
             }
         }
@@ -108,7 +117,6 @@ object TuningEngine {
 
         val focusGranted = fm.request()
         if (focusGranted) {
-            // 已获焦：正常启动采集
             ensureSourceStarted()
             _state.value = EngineState.RUNNING
         } else {
@@ -134,9 +142,54 @@ object TuningEngine {
         focusManager = null
         if (wakeLock?.isHeld == true) wakeLock?.release()
         wakeLock = null
-        smoothedFrequency = 0f
-        _readings.value = null
+        resetReadout()
         _state.value = EngineState.IDLE
+    }
+
+    /** 清空读数与稳定/保持状态，避免切模式或停止后残留旧值 */
+    private fun resetReadout() {
+        smoothedFrequency = 0f
+        lastGoodReading = null
+        lastGoodAtMs = 0L
+        stableFrames = 0
+        _readings.value = null
+    }
+
+    /**
+     * 无有效信号时：不立即清空，先保持最后一次读数一段时间。
+     * 超过 HOLD_MS 才真正清空，这样拨弦衰减后用户仍有时间判读。
+     */
+    private fun handleNoSignal() {
+        val last = lastGoodReading
+        if (last == null) {
+            if (_readings.value != null) _readings.value = null
+            return
+        }
+        val age = System.currentTimeMillis() - lastGoodAtMs
+        if (age <= HOLD_MS) {
+            // 只在状态变化（首次进入保持）时发射，避免每帧刷新造成无谓重组
+            if (!last.isHolding) {
+                last.copy(isHolding = true).also {
+                    lastGoodReading = it
+                    _readings.value = it
+                }
+            }
+        } else {
+            lastGoodReading = null
+            stableFrames = 0
+            _readings.value = null
+        }
+    }
+
+    /** 连续帧一致性判定：音分落在容差内则累计，漂移则重置 */
+    private fun isStable(cents: Float): Boolean {
+        if (stableFrames > 0 && abs(cents - lastStableCents) <= STABLE_CENTS) {
+            stableFrames = (stableFrames + 1).coerceAtMost(STABLE_FRAMES + 6)
+        } else {
+            stableFrames = 1
+            lastStableCents = cents
+        }
+        return stableFrames >= STABLE_FRAMES
     }
 
     private suspend fun detectionLoop() {
@@ -148,6 +201,7 @@ object TuningEngine {
 
             val n = source.readFrame()
             if (n <= 0) {
+                handleNoSignal()
                 delay(8)
                 continue
             }
@@ -167,7 +221,7 @@ object TuningEngine {
                 Sensitivity.HIGH -> 0.003f
             }
             if (rms < noiseGate) {
-                _readings.value = null
+                handleNoSignal()
                 delay(10)
                 continue
             }
@@ -179,7 +233,7 @@ object TuningEngine {
                 Sensitivity.HIGH -> 0.78f
             }
             if (result == null || result.clarity < minClarity) {
-                _readings.value = null
+                handleNoSignal()
                 delay(8)
                 continue
             }
@@ -191,6 +245,7 @@ object TuningEngine {
                 smoothedFrequency * 0.55f + result.frequency * 0.45f
             }
 
+            // 先按原始检测值确定弦与目标，再用稳定后的音分驱动指针
             val reading: TunerReading? = when (tuningMode) {
                 TuningMode.AUTO -> {
                     val matched = GuitarStrings.matchAuto(smoothedFrequency, referenceA4)
@@ -209,7 +264,19 @@ object TuningEngine {
                     buildReading(smoothedFrequency, string, cents, result.clarity)
                 }
             }
-            _readings.value = reading
+
+            if (reading == null) {
+                handleNoSignal()
+                delay(8)
+                continue
+            }
+
+            // 有效读数：记录时间并立即发射（首次响应不受稳定判定延迟）
+            val stable = isStable(reading.cents)
+            val fresh = reading.copy(isStable = stable, isHolding = false)
+            lastGoodReading = fresh
+            lastGoodAtMs = System.currentTimeMillis()
+            _readings.value = fresh
         }
     }
 
