@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">吉他调音器</string>
+    <string name="tuner_title">吉他调音器</string>
+    <string name="permission_allow">允许</string>
+    <string name="permission_cancel">取消</string>
+
+    <!-- 权限 -->
+    <string name="permission_mic_title">需要麦克风权限</string>
+    <string name="permission_mic_desc">调音器需要通过麦克风实时采集吉他声音来识别音高。音频只在本机处理，不上传、不保存、不联网。</string>
+    <string name="permission_mic_denied">未获得麦克风权限，无法调音。请到系统设置中允许本应用使用麦克风。</string>
+    <string name="permission_notif_title">需要通知权限</string>
+    <string name="permission_notif_desc">息屏调音需要一条常驻通知来保持服务运行。请允许发送通知。</string>
+
+    <!-- 主界面 -->
+    <string name="start_tuning">开始调音</string>
+    <string name="stop_tuning">停止调音</string>
+    <string name="settings">设置</string>
+    <string name="mode_auto">自动识别弦</string>
+    <string name="mode_manual">手动选弦</string>
+    <string name="status_idle">点击下方按钮开始调音</string>
+    <string name="status_listening">正在聆听…</string>
+    <string name="status_no_signal">未检测到声音，请弹响琴弦</string>
+    <string name="status_in_tune">音准，保持！</string>
+    <string name="status_too_low">音偏低，请拧紧琴弦 ↑</string>
+    <string name="status_too_high">音偏高，请拧松琴弦 ↓</string>
+    <string name="in_tune_hint">±5 音分内视为准确</string>
+    <string name="cent_unit">音分</string>
+    <string name="hz_unit">Hz</string>
+    <string name="string_label">弦</string>
+
+    <!-- 设置 -->
+    <string name="settings_a4">A4 基准音</string>
+    <string name="settings_a4_desc">标准值为 440Hz</string>
+    <string name="settings_theme">外观模式</string>
+    <string name="settings_sensitivity">调音灵敏度</string>
+    <string name="settings_sensitivity_desc">高灵敏度更易识别弱音，但也可能受环境杂音影响</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="sensitivity_low">低</string>
+    <string name="sensitivity_medium">中</string>
+    <string name="sensitivity_high">高</string>
+    <string name="back">返回</string>
+
+    <!-- 通知 -->
+    <string name="channel_name">调音服务</string>
+    <string name="channel_desc">保持调音器在息屏时持续运行</string>
+    <string name="notification_title">吉他调音器运行中</string>
+    <string name="notification_paused">已暂停（音频被其他应用占用）</string>
+
+    <!-- 完整性校验 -->
+    <string name="integrity_title">应用完整性校验未通过</string>
+    <string name="integrity_desc">当前安装包与官方签名不一致，可能已被第三方修改。为保护你的设备安全，调音功能已停用。请卸载后从官方渠道重新安装。</string>
+</resources>

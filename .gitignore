@@ -1,0 +1,25 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+
+# 签名密钥与本地凭证（绝不入库）
+*.jks
+*.keystore
+/signing/
+keystore.properties
+
+# 构建产物与 APK
+*.apk
+*.aab
+*.zip
+
+# 本地调试/工具文件
+*.png.bak
+*.log
