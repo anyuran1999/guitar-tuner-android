@@ -41,7 +41,7 @@ android {
 
     buildTypes {
         release {
-            // 开启代码/资源压缩，控制安装包体积（目标 ≤15MB）
+            // 开启代码/资源压缩，控制安装包体积（目标 ≤50MB）
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

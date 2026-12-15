@@ -104,7 +104,8 @@ class MainActivity : ComponentActivity() {
                         when (screen) {
                             Screen.TUNER -> TunerScreen(
                                 viewModel = tunerViewModel,
-                                onOpenSettings = { screen = Screen.SETTINGS }
+                                onOpenSettings = { screen = Screen.SETTINGS },
+                                darkTheme = darkTheme
                             )
                             Screen.SETTINGS -> SettingsScreen(
                                 viewModel = settingsViewModel,

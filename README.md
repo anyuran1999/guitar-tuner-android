@@ -33,7 +33,13 @@
   ```
   安装前可用任意哈希校验工具核对，确保下载的包未被篡改。
 
-### ✨ 功能特性
+### 📌 当前版本状态（重要）
+
+- **上方下载按钮提供的是上一版稳定 APK**（蓝色拱形表盘界面，约 7.76MB）：功能完整，**可以真正调音**，来自 commit `e17a836`。
+- **本仓库 `main` 分支的源码已更新为新 UI 版本**：木质水彩背景、横竖屏两套布局、六根弦可点击切换并同步音名/频率。该版本目前是**静态界面预览**，尚未接回音频检测，因此**源码直接编译出的包还不能真正调音**；完整音频逻辑仍保留在 `audio/` 目录与 `ui/tuner/TunerScreenLegacy.kt` 中，随时可接回。
+- 需要边看新界面边真正调音时，请暂时使用下载按钮里的上一版 APK；新 UI 接入音频后会更新安装包与校验值。
+
+### ✨ 功能特性（上一版稳定 APK）
 
 - **音高识别**：AudioRecord 实时采集麦克风（44.1kHz / 单声道 / PCM16），纯 Kotlin 实现的 YIN 算法，差分 + 累积均值归一化 + 抛物线插值，音高精度 ±3 音分，弹响后约 46ms 出结果。
 - **低音优化**：检测周期上限按 70Hz 设定，完整覆盖 6 弦 E2（82.41Hz），避免低频误判到低八度。
@@ -83,8 +89,11 @@ app/src/main/java/com/xtgxiso/guitartuner/
 ├── util/AppIntegrity.kt         # 签名完整性校验
 └── ui/
     ├── theme/                   # 浅色/深色主题与参考图配色
-    └── tuner/                   # TunerScreen / TuningGauge / GuitarHeadstock / ViewModel
+    └── tuner/                   # TunerScreen（路由）/ StaticTunerScreen（新 UI 静态版）
+                                 # TunerScreenLegacy（旧版音频交互界面，待接回）/ ViewModel
 ```
+
+新 UI 资源位于 `app/src/main/res/drawable-nodpi/`：`bg_land.png` / `bg_port.png`（横竖屏背景）、`panel_info.png`、`btn_main_normal.png` / `btn_main_pressed.png`、`icon_mic.png` / `icon_settings.png` / `icon_back.png`、`tuner_slot.png`。
 
 ### 🔨 自行编译
 
@@ -130,7 +139,13 @@ A **fully offline** Android guitar tuner: open and tune, with no network, no acc
   ```
   Verify with any hash tool before installing to ensure the package has not been tampered with.
 
-### ✨ Features
+### 📌 Current status (important)
+
+- **The APK linked by the download button above is the previous stable build** (blue arc-gauge UI, about 7.76 MB): fully functional, **real tuning works**, from commit `e17a836`.
+- **The `main` branch source has been updated to a new UI version**: wooden watercolor backgrounds, separate landscape/portrait layouts, and six tappable strings that update the note name and frequency on selection. This is currently a **static UI preview** — audio detection is not wired in yet, so an APK built directly from this source **cannot actually tune**. The complete audio pipeline remains in `audio/` and `ui/tuner/TunerScreenLegacy.kt`, ready to be reconnected.
+- To see the new UI while still tuning for real, keep using the previous APK from the download button for now. The APK and checksum will be updated once audio is reconnected to the new UI.
+
+### ✨ Features (previous stable APK)
 
 - **Pitch detection**: Real-time microphone capture via AudioRecord (44.1 kHz / mono / PCM16), with a pure-Kotlin YIN implementation — difference function + cumulative mean normalization + parabolic interpolation. Accuracy ±3 cents, response in about 46 ms.
 - **Low-note optimization**: The search window covers down to 70 Hz, fully including the 6th string E2 (82.41 Hz), avoiding octave errors.
@@ -180,8 +195,11 @@ app/src/main/java/com/xtgxiso/guitartuner/
 ├── util/AppIntegrity.kt         # Signature integrity check
 └── ui/
     ├── theme/                   # Light/dark theme & reference-style palette
-    └── tuner/                   # TunerScreen / TuningGauge / GuitarHeadstock / ViewModel
+    └── tuner/                   # TunerScreen (router) / StaticTunerScreen (new static UI)
+                                 # TunerScreenLegacy (previous audio UI, to be reconnected) / ViewModel
 ```
+
+New UI assets live in `app/src/main/res/drawable-nodpi/`: `bg_land.png` / `bg_port.png` (landscape/portrait backgrounds), `panel_info.png`, `btn_main_normal.png` / `btn_main_pressed.png`, `icon_mic.png` / `icon_settings.png` / `icon_back.png`, and `tuner_slot.png`.
 
 ### 🔨 Build from Source
 

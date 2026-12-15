@@ -22,6 +22,7 @@
     <string name="status_listening">正在聆听…</string>
     <string name="status_no_signal">未检测到声音，请弹响琴弦</string>
     <string name="status_in_tune">音准，保持！</string>
+    <string name="status_perfect">太棒了，音准正确！</string>
     <string name="status_too_low">音偏低，请拧紧琴弦 ↑</string>
     <string name="status_too_high">音偏高，请拧松琴弦 ↓</string>
     <string name="status_holding">读数已保持，可继续微调</string>
