@@ -9,7 +9,7 @@
   <a href="#chinese">🇨🇳 中文</a> &nbsp;|&nbsp; <a href="#english">🇺🇸 English</a>
 </p>
 
-<a href="https://github.com/anyuran1999/guitar-tuner-android/raw/main/app-release-signed.apk"><img alt="下载 APK" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Download%20APK%20%7C%207.76MB-2ea44f?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="https://github.com/anyuran1999/guitar-tuner-android/raw/main/app-release-signed.apk"><img alt="下载 APK" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Download%20APK%20%7C%2012.91MB-2ea44f?style=for-the-badge&logo=android&logoColor=white"></a>
 
 <p><sub>Android 10+ · v3 签名 · SHA-256 校验见下方 / see checksum below</sub></p>
 
@@ -25,26 +25,26 @@
 
 ### 📥 下载安装
 
-- 点击页面顶部的绿色 **下载 APK** 按钮，下载 `app-release-signed.apk`（约 7.76MB）。
+- 点击页面顶部的绿色 **下载 APK** 按钮，下载 `app-release-signed.apk`（约 12.91MB）。
 - 传到手机后点击安装；首次安装需在系统设置中允许"安装未知来源应用"。
 - **官方包校验值（SHA-256）**：
   ```
-  6fa04a0703da134a3890effce71626fcd6222a9c8f23cf1d07befe554705d212
+  35adfc5f1ba507fe0e11aabf5a71f5cb31acd574a48b1a2ecdfb94eea1b4e1c8
   ```
   安装前可用任意哈希校验工具核对，确保下载的包未被篡改。
 
-### 📌 当前版本状态（重要）
+### 📌 当前版本状态
 
-- **上方下载按钮提供的是上一版稳定 APK**（蓝色拱形表盘界面，约 7.76MB）：功能完整，**可以真正调音**，来自 commit `e17a836`。
-- **本仓库 `main` 分支的源码已更新为新 UI 版本**：木质水彩背景、横竖屏两套布局、六根弦可点击切换并同步音名/频率。该版本目前是**静态界面预览**，尚未接回音频检测，因此**源码直接编译出的包还不能真正调音**；完整音频逻辑仍保留在 `audio/` 目录与 `ui/tuner/TunerScreenLegacy.kt` 中，随时可接回。
-- 需要边看新界面边真正调音时，请暂时使用下载按钮里的上一版 APK；新 UI 接入音频后会更新安装包与校验值。
+- **下载按钮与源码已同步到同一版本**：新 UI（木质水彩背景、横竖屏两套布局、六根弦可点击切换）已接回音频检测，**可以真正调音**。
+- 自动模式会跟随识别到的弦高亮；点击任意一根弦会切到「手动选弦」并锁定目标音，表盘指针、音名与频率按实时音分联动。声音衰减后读数保持约 3 秒，方便微调。
+- `ui/tuner/TunerScreenLegacy.kt` 保留了上一版蓝白交互界面作为备份，不参与当前运行。
 
-### ✨ 功能特性（上一版稳定 APK）
+### ✨ 功能特性
 
 - **音高识别**：AudioRecord 实时采集麦克风（44.1kHz / 单声道 / PCM16），纯 Kotlin 实现的 YIN 算法，差分 + 累积均值归一化 + 抛物线插值，音高精度 ±3 音分，弹响后约 46ms 出结果。
 - **低音优化**：检测周期上限按 70Hz 设定，完整覆盖 6 弦 E2（82.41Hz），避免低频误判到低八度。
-- **六弦识别**：自动匹配 E2/A2/D3/G3/B3/E4；支持自动识别弦与手动选弦两种模式。
-- **交互表盘**：参考图风格的大号拱形表盘（Canvas 自绘，两侧吉他琴头装饰），偏低左偏、偏高右偏、±5 音分居中变绿；大字号显示音名、弦号与音分状态。
+- **六弦识别**：自动匹配 E2/A2/D3/G3/B3/E4；支持自动识别弦与手动选弦两种模式，点击六弦胶囊即可锁定目标弦（E2 82.41 / A2 110 / D3 146.83 / G3 196 / B3 246.94 / E4 329.63 Hz）。
+- **交互表盘**：木质水彩背景上的大号拱形表盘（Canvas 自绘刻度与指针），偏低左偏、偏高右偏、±5 音分居中变绿；大字号显示音名、弦号与音分状态，横竖屏各有独立布局。
 - **读数保持**：拨弦声音衰减后，最后一次有效读数保持显示约 3 秒，不再"闪一下就归零"，方便从容判读与微调；连续多帧稳定后标记"IN TUNE / 已锁定"。
 - **降噪与延迟**：RMS 能量门 + YIN 置信度双层过滤，灵敏度三档可调，轻度平滑抑制跳针。
 - **设置项**：A4 基准音 430–450Hz、深浅色跟随系统、灵敏度低/中/高三档。
@@ -58,7 +58,7 @@
 - **权限最小化**：仅麦克风、前台服务、麦克风前台服务（Android 14+）、通知、唤醒锁；关闭应用数据备份与明文流量。
 - **组件面收窄**：只有一个导出 Activity（启动入口），服务不导出，无 Receiver / Provider 可被外部唤起。
 - **签名完整性校验**：应用启动核对自身签名证书 SHA-256 指纹，被第三方重签名打包后拒绝进入调音功能，防止冒名应用滥用麦克风。
-- **R8 代码压缩与混淆**：release 构建开启代码与资源精简，包体约 7.7MB。
+- **R8 代码压缩与混淆**：release 构建开启代码与资源精简，包体约 12.91MB（含横竖屏背景与按钮素材）。
 
 > 说明：签名校验属于"提高破解门槛"，不能抵御专业级逆向修改；真正的机密数据不存在本应用中。签名密钥（`.jks`）**不在本仓库中**。
 
@@ -131,26 +131,26 @@ A **fully offline** Android guitar tuner: open and tune, with no network, no acc
 
 ### 📥 Download & Install
 
-- Click the green **Download APK** button at the top of this page to get `app-release-signed.apk` (about 7.76 MB).
+- Click the green **Download APK** button at the top of this page to get `app-release-signed.apk` (about 12.91 MB).
 - Transfer it to your phone and tap to install; you may need to allow "install unknown apps" on first install.
 - **Official package checksum (SHA-256)**:
   ```
-  6fa04a0703da134a3890effce71626fcd6222a9c8f23cf1d07befe554705d212
+  35adfc5f1ba507fe0e11aabf5a71f5cb31acd574a48b1a2ecdfb94eea1b4e1c8
   ```
   Verify with any hash tool before installing to ensure the package has not been tampered with.
 
-### 📌 Current status (important)
+### 📌 Current status
 
-- **The APK linked by the download button above is the previous stable build** (blue arc-gauge UI, about 7.76 MB): fully functional, **real tuning works**, from commit `e17a836`.
-- **The `main` branch source has been updated to a new UI version**: wooden watercolor backgrounds, separate landscape/portrait layouts, and six tappable strings that update the note name and frequency on selection. This is currently a **static UI preview** — audio detection is not wired in yet, so an APK built directly from this source **cannot actually tune**. The complete audio pipeline remains in `audio/` and `ui/tuner/TunerScreenLegacy.kt`, ready to be reconnected.
-- To see the new UI while still tuning for real, keep using the previous APK from the download button for now. The APK and checksum will be updated once audio is reconnected to the new UI.
+- **The download button and the source are now in sync**: the new UI (wooden watercolor backgrounds, separate landscape/portrait layouts, six tappable strings) has audio detection reconnected and **real tuning works**.
+- Auto mode highlights the detected string; tapping any string switches to "Manual" and locks the target note. The needle, note name and frequency follow the live cents reading. After a pluck fades, the last reading is held for about 3 seconds for fine tuning.
+- `ui/tuner/TunerScreenLegacy.kt` keeps the previous blue-white UI as a backup and is not used at runtime.
 
-### ✨ Features (previous stable APK)
+### ✨ Features
 
 - **Pitch detection**: Real-time microphone capture via AudioRecord (44.1 kHz / mono / PCM16), with a pure-Kotlin YIN implementation — difference function + cumulative mean normalization + parabolic interpolation. Accuracy ±3 cents, response in about 46 ms.
 - **Low-note optimization**: The search window covers down to 70 Hz, fully including the 6th string E2 (82.41 Hz), avoiding octave errors.
-- **Six-string tuning**: Auto-matches E2/A2/D3/G3/B3/E4; supports both auto-detect and manual string selection.
-- **Analog-style gauge**: A large Canvas-drawn arc meter inspired by the reference design (with guitar-headstock decorations on both sides) — indicator left when flat, right when sharp, centered/green within ±5 cents; large note name, string number, and cents status.
+- **Six-string tuning**: Auto-matches E2/A2/D3/G3/B3/E4; supports auto-detect and manual selection — tap a string chip to lock its target frequency (E2 82.41 / A2 110 / D3 146.83 / G3 196 / B3 246.94 / E4 329.63 Hz).
+- **Analog-style gauge**: A large Canvas-drawn arc meter on a wooden watercolor background — indicator left when flat, right when sharp, centered/green within ±5 cents; large note name, string number and cents status, with separate landscape and portrait layouts.
 - **Reading hold**: After a pluck fades, the last valid reading stays on screen for about 3 seconds instead of flashing away, giving you time to read and fine-tune; consecutive stable frames mark "IN TUNE / locked".
 - **Noise filtering & low latency**: Dual filtering via RMS energy gate + YIN confidence, three sensitivity levels, and light smoothing to prevent needle jitter.
 - **Settings**: A4 reference 430–450 Hz, light/dark/follow-system, and three sensitivity levels.
@@ -164,7 +164,7 @@ Privacy and anti-impersonation are hard constraints by design:
 - **Minimum permissions**: microphone, foreground service, microphone foreground service (Android 14+), notifications, and wake lock only. App data backup and cleartext traffic are disabled.
 - **Minimal component surface**: a single exported Activity (launcher entry); the service is not exported; no Receiver / Provider can be invoked externally.
 - **Signature integrity check**: on startup the app verifies its own signing certificate SHA-256; if repackaged and re-signed by a third party, it refuses to enter tuning mode, preventing an impersonating app from abusing the microphone.
-- **R8 code shrinking & obfuscation**: release builds enable code and resource shrinking; package size about 7.7 MB.
+- **R8 code shrinking & obfuscation**: release builds enable code and resource shrinking; package size about 12.91 MB (including landscape/portrait backgrounds and button assets).
 
 > Note: the signature check raises the bar against casual tampering; it cannot defend against professional reverse engineering. No secret data lives in this app. The signing key (`.jks`) is **not** included in this repository.
 

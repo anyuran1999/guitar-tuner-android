@@ -1,6 +1,11 @@
 package com.xtgxiso.guitartuner.ui.tuner
 
+import android.Manifest
 import android.content.res.Configuration
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,7 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,26 +44,23 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xtgxiso.guitartuner.R
+import com.xtgxiso.guitartuner.audio.TuningEngine
+import com.xtgxiso.guitartuner.data.TunerReading
+import com.xtgxiso.guitartuner.data.TuningMode
 import com.xtgxiso.guitartuner.ui.theme.WoodPalette
 
-/**
- * 静态界面（第一阶段：只做视觉，不接音频）。
- * - 横屏用 bg_land，竖屏用 bg_port，均按 ContentScale.Crop 等比安全裁切，禁止拉伸。
- * - 面板 / 按钮底座 / 图标用提供的透明 PNG。
- * - 六弦、音名、频率、按钮文字、选中高亮、音准指针全部代码绘制。
- * - 控件集中在中央安全区，避开背景四边木夹装饰。
- *
- * 本版修复：六根弦与顶部图标全部可点击；选中弦状态提升到这里，
- * 表盘 / 信息面板的音名和频率随选中弦联动。音频逻辑仍未接入。
- */
 object StaticTuner {
-    // 六弦：从 1 弦(E4) 到 6 弦(E2)，频率按 A4=440Hz 标准音
     data class Str(val no: Int, val note: String, val freq: String)
     val strings = listOf(
         Str(1, "E4", "329.63"),
@@ -66,65 +70,160 @@ object StaticTuner {
         Str(5, "A2", "110.00"),
         Str(6, "E2", "82.41")
     )
-
     fun of(number: Int): Str = strings.firstOrNull { it.no == number } ?: strings[1]
 }
 
-/** 方向感知入口：横屏 / 竖屏分别布局 */
+/**
+ * 新 UI 入口：横竖屏两套布局，音频状态来自 TunerViewModel。
+ * 背景 / 面板 / 按钮底座 / 图标用提供的 PNG；六弦、音名、频率、高亮、指针全部代码绘制。
+ */
 @Composable
 fun StaticTunerScreen(
+    viewModel: TunerViewModel,
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
-    // 选中弦状态提升到入口，横竖屏共用；默认 2 弦 B3，与参考图一致
-    var selectedNo by remember { mutableIntStateOf(2) }
-    // 麦克风图标仅做点击态预览，不调用任何音频能力
-    var micOn by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val reading by viewModel.reading.collectAsStateWithLifecycle()
+    val engineState by viewModel.engineState.collectAsStateWithLifecycle()
+    val mode by viewModel.mode.collectAsStateWithLifecycle()
+    val manualString by viewModel.manualString.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
 
-    val config = LocalConfiguration.current
-    val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
-    if (isLandscape) {
-        StaticTunerLandscape(
-            modifier = modifier,
-            selectedNo = selectedNo,
-            onSelect = { selectedNo = it },
-            onOpenSettings = onOpenSettings,
-            onBack = onBack,
-            micOn = micOn,
-            onMicToggle = { micOn = !micOn }
+    var micGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
         )
+    }
+    var showMicDialog by remember { mutableStateOf(false) }
+    var showDeniedDialog by remember { mutableStateOf(false) }
+
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micGranted = granted
+        if (granted) viewModel.startTuning() else showDeniedDialog = true
+    }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    fun requestNotificationIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        ) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    fun handleStartStop() {
+        if (engineState != TuningEngine.EngineState.IDLE) {
+            viewModel.stopTuning()
+            return
+        }
+        if (!micGranted) {
+            showMicDialog = true
+            return
+        }
+        requestNotificationIfNeeded()
+        viewModel.startTuning()
+    }
+
+    val running = engineState != TuningEngine.EngineState.IDLE
+    val paused = engineState == TuningEngine.EngineState.PAUSED
+    val current = reading
+
+    // 手动模式用设置值，自动模式跟随识别结果；点弦会自动切到手动
+    val selectedNo = if (mode == TuningMode.MANUAL) {
+        manualString
     } else {
-        StaticTunerPortrait(
-            modifier = modifier,
-            selectedNo = selectedNo,
-            onSelect = { selectedNo = it },
-            onOpenSettings = onOpenSettings,
-            onBack = onBack,
-            micOn = micOn,
-            onMicToggle = { micOn = !micOn }
+        current?.stringNumber?.takeIf { it in 1..6 } ?: manualString
+    }
+
+    val statusText = when {
+        error == "no_permission" -> stringResource(R.string.permission_mic_denied)
+        error == "audio_init_failed" -> stringResource(R.string.status_no_signal)
+        paused -> stringResource(R.string.notification_paused)
+        current == null -> if (running) stringResource(R.string.status_listening) else stringResource(R.string.status_idle)
+        current.isHolding && !current.isInTune -> stringResource(R.string.status_holding)
+        current.isStable && current.isInTune -> stringResource(R.string.status_perfect)
+        current.isInTune -> stringResource(R.string.status_in_tune)
+        current.isFlat -> stringResource(R.string.status_too_low)
+        else -> stringResource(R.string.status_too_high)
+    }
+
+    val state = ScreenState(
+        selectedNo = selectedNo,
+        reading = current,
+        running = running,
+        statusText = statusText,
+        mode = mode,
+        onSelect = { number ->
+            if (mode != TuningMode.MANUAL) viewModel.setMode(TuningMode.MANUAL)
+            viewModel.selectString(number)
+        },
+        onSetMode = { viewModel.setMode(it) },
+        onStartStop = { handleStartStop() },
+        onSettings = onOpenSettings,
+        onBack = onBack
+    )
+
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    if (isLandscape) StaticTunerLandscape(modifier = modifier, state = state)
+    else StaticTunerPortrait(modifier = modifier, state = state)
+
+    if (showMicDialog) {
+        AlertDialog(
+            onDismissRequest = { showMicDialog = false },
+            title = { Text(stringResource(R.string.permission_mic_title)) },
+            text = { Text(stringResource(R.string.permission_mic_desc)) },
+            confirmButton = {
+                TextButton(onClick = { showMicDialog = false; micLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                    Text(stringResource(R.string.permission_allow))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMicDialog = false }) {
+                    Text(stringResource(R.string.permission_cancel))
+                }
+            }
+        )
+    }
+    if (showDeniedDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeniedDialog = false },
+            title = { Text(stringResource(R.string.permission_mic_title)) },
+            text = { Text(stringResource(R.string.permission_mic_denied)) },
+            confirmButton = {
+                TextButton(onClick = { showDeniedDialog = false }) {
+                    Text(stringResource(R.string.permission_cancel))
+                }
+            }
         )
     }
 }
 
+/** 传给横竖屏布局的 UI 状态与事件集合 */
+private data class ScreenState(
+    val selectedNo: Int,
+    val reading: TunerReading?,
+    val running: Boolean,
+    val statusText: String,
+    val mode: TuningMode,
+    val onSelect: (Int) -> Unit,
+    val onSetMode: (TuningMode) -> Unit,
+    val onStartStop: () -> Unit,
+    val onSettings: () -> Unit,
+    val onBack: () -> Unit
+)
+
 /* ============================ 竖屏布局 ============================ */
 @Composable
-private fun StaticTunerPortrait(
-    modifier: Modifier = Modifier,
-    selectedNo: Int = 2,
-    onSelect: (Int) -> Unit = {},
-    onOpenSettings: () -> Unit = {},
-    onBack: () -> Unit = {},
-    micOn: Boolean = false,
-    onMicToggle: () -> Unit = {}
-) {
+private fun StaticTunerPortrait(modifier: Modifier = Modifier, state: ScreenState? = null) {
+    val s = state ?: previewState()
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val w = maxWidth
         val h = maxHeight
-        // 背景：等比安全裁切，铺满整屏，不拉伸；作为第一层绘制，不拦截子控件点击
         BackgroundImage(landscape = false)
-
-        // 中央安全区：左右留出木夹宽度（约屏宽 12%），上下留状态栏 + 木夹
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -132,52 +231,33 @@ private fun StaticTunerPortrait(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
-            TopBar(
-                portrait = true,
-                onBack = onBack,
-                onSettings = onOpenSettings,
-                micOn = micOn,
-                onMicToggle = onMicToggle
-            )
-
-            StringRow(compact = false, selectedNo = selectedNo, onSelect = onSelect)
-
+            TopBar(portrait = true, state = s)
+            ModeRow(state = s)
+            StringRow(compact = false, state = s)
             GaugeBlock(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(h * 0.40f),
-                selected = StaticTuner.of(selectedNo)
+                modifier = Modifier.fillMaxWidth().height(h * 0.40f),
+                selected = StaticTuner.of(s.selectedNo),
+                reading = s.reading,
+                statusText = s.statusText
             )
-
             InfoPanel(
-                modifier = Modifier
-                    .fillMaxWidth(0.82f)
-                    .height(h * 0.11f),
-                selected = StaticTuner.of(selectedNo)
+                modifier = Modifier.fillMaxWidth(0.82f).height(h * 0.11f),
+                selected = StaticTuner.of(s.selectedNo),
+                reading = s.reading
             )
-
-            MainButton(modifier = Modifier.fillMaxWidth(0.86f))
+            MainButton(modifier = Modifier.fillMaxWidth(0.86f), state = s)
         }
     }
 }
 
 /* ============================ 横屏布局 ============================ */
 @Composable
-private fun StaticTunerLandscape(
-    modifier: Modifier = Modifier,
-    selectedNo: Int = 2,
-    onSelect: (Int) -> Unit = {},
-    onOpenSettings: () -> Unit = {},
-    onBack: () -> Unit = {},
-    micOn: Boolean = false,
-    onMicToggle: () -> Unit = {}
-) {
+private fun StaticTunerLandscape(modifier: Modifier = Modifier, state: ScreenState? = null) {
+    val s = state ?: previewState()
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val w = maxWidth
         val h = maxHeight
         BackgroundImage(landscape = true)
-
-        // 横向三栏：左信息 / 中表盘 / 右六弦，控件避开左右木夹（各让 8%）
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -186,45 +266,31 @@ private fun StaticTunerLandscape(
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceEvenly
             ) {
-                TopBar(
-                    portrait = false,
-                    onBack = onBack,
-                    onSettings = onOpenSettings,
-                    micOn = micOn,
-                    onMicToggle = onMicToggle
-                )
+                TopBar(portrait = false, state = s)
+                ModeRow(state = s)
                 InfoPanel(
                     modifier = Modifier.fillMaxWidth(0.95f).height(h * 0.26f),
-                    selected = StaticTuner.of(selectedNo)
+                    selected = StaticTuner.of(s.selectedNo),
+                    reading = s.reading
                 )
-                MainButton(modifier = Modifier.fillMaxWidth(0.95f))
+                MainButton(modifier = Modifier.fillMaxWidth(0.95f), state = s)
             }
-
             GaugeBlock(
-                modifier = Modifier
-                    .weight(1.25f)
-                    .fillMaxHeight(),
-                selected = StaticTuner.of(selectedNo)
+                modifier = Modifier.weight(1.25f).fillMaxHeight(),
+                selected = StaticTuner.of(s.selectedNo),
+                reading = s.reading,
+                statusText = s.statusText
             )
-
-            StringRowCompact(
-                modifier = Modifier.weight(0.7f).fillMaxHeight(),
-                selectedNo = selectedNo,
-                onSelect = onSelect
-            )
+            StringRowCompact(modifier = Modifier.weight(0.7f).fillMaxHeight(), state = s)
         }
     }
 }
 
 /* ============================ 共用组件 ============================ */
-
-/** 背景 PNG：ContentScale.Crop 等比裁切铺满，绝不 fitXY；仅绘制，不消费点击 */
 @Composable
 private fun BackgroundImage(landscape: Boolean) {
     Image(
@@ -235,116 +301,97 @@ private fun BackgroundImage(landscape: Boolean) {
     )
 }
 
-/** 顶部标题 + 返回 / 设置 / 麦克风图标，全部可点击 */
+/** 自动 / 手动模式切换：点弦会自动切到手动，这里可以切回自动 */
 @Composable
-private fun TopBar(
-    portrait: Boolean,
-    onBack: () -> Unit,
-    onSettings: () -> Unit,
-    micOn: Boolean,
-    onMicToggle: () -> Unit
-) {
+private fun ModeRow(state: ScreenState) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(WoodPalette.Cream)
+            .border(width = 1.dp, color = WoodPalette.Wood, shape = RoundedCornerShape(50))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.Center
+    ) {
+        ModeChip(
+            label = stringResource(R.string.mode_auto),
+            active = state.mode == TuningMode.AUTO,
+            onClick = { state.onSetMode(TuningMode.AUTO) }
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        ModeChip(
+            label = stringResource(R.string.mode_manual),
+            active = state.mode == TuningMode.MANUAL,
+            onClick = { state.onSetMode(TuningMode.MANUAL) }
+        )
+    }
+}
+
+@Composable
+private fun ModeChip(label: String, active: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = if (active) WoodPalette.DeepBrown else WoodPalette.BrownSoft,
+        fontSize = 12.sp,
+        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (active) WoodPalette.MintLight else WoodPalette.Cream)
+            .clickable(onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 5.dp)
+    )
+}
+
+@Composable
+private fun TopBar(portrait: Boolean, state: ScreenState) {
     if (portrait) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            ClickableIcon(
-                drawable = R.drawable.icon_back,
-                label = "返回",
-                size = 40.dp,
-                highlighted = false,
-                onClick = onBack
-            )
+            ClickableIcon(R.drawable.icon_back, "返回", 40.dp, false, state.onBack)
             Spacer(modifier = Modifier.width(12.dp))
             Column {
-                Text(text = "吉他调音器", color = WoodPalette.DeepBrown,
+                Text(text = stringResource(R.string.tuner_title), color = WoodPalette.DeepBrown,
                     fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text(text = "GUITAR TUNER", color = WoodPalette.BrownSoft,
                     fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp)
             }
             Spacer(modifier = Modifier.weight(1f))
-            ClickableIcon(
-                drawable = R.drawable.icon_settings,
-                label = "设置",
-                size = 44.dp,
-                highlighted = false,
-                onClick = onSettings
-            )
+            ClickableIcon(R.drawable.icon_settings, stringResource(R.string.settings), 44.dp, false, state.onSettings)
             Spacer(modifier = Modifier.width(10.dp))
             ClickableIcon(
-                drawable = R.drawable.icon_mic,
-                label = if (micOn) "关闭麦克风预览" else "开启麦克风预览",
-                size = 44.dp,
-                highlighted = micOn,
-                onClick = onMicToggle
+                R.drawable.icon_mic,
+                if (state.running) stringResource(R.string.stop_tuning) else stringResource(R.string.start_tuning),
+                44.dp, state.running, state.onStartStop
             )
         }
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = "吉他调音器", color = WoodPalette.DeepBrown,
+            Text(text = stringResource(R.string.tuner_title), color = WoodPalette.DeepBrown,
                 fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(text = "GUITAR TUNER", color = WoodPalette.BrownSoft,
                 fontSize = 9.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp)
             Spacer(modifier = Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ClickableIcon(
-                    drawable = R.drawable.icon_settings,
-                    label = "设置",
-                    size = 38.dp,
-                    highlighted = false,
-                    onClick = onSettings
-                )
+                ClickableIcon(R.drawable.icon_settings, stringResource(R.string.settings), 38.dp, false, state.onSettings)
                 Spacer(modifier = Modifier.width(14.dp))
                 ClickableIcon(
-                    drawable = R.drawable.icon_mic,
-                    label = if (micOn) "关闭麦克风预览" else "开启麦克风预览",
-                    size = 38.dp,
-                    highlighted = micOn,
-                    onClick = onMicToggle
+                    R.drawable.icon_mic,
+                    if (state.running) stringResource(R.string.stop_tuning) else stringResource(R.string.start_tuning),
+                    38.dp, state.running, state.onStartStop
                 )
             }
         }
     }
 }
 
-/** 图标点击热区：Box 承载 clickable，保证透明 PNG 的透明区域也能点 */
+/** 六弦横排：选中态跟随自动识别或手动选择；点击切到手动并选弦 */
 @Composable
-private fun ClickableIcon(
-    drawable: Int,
-    label: String,
-    size: androidx.compose.ui.unit.Dp,
-    highlighted: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (highlighted) WoodPalette.MintLight else WoodPalette.Cream.copy(alpha = 0f))
-            .clickable(onClickLabel = label, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Image(
-            painter = painterResource(drawable),
-            contentDescription = label,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit
-        )
-    }
-}
-
-/** 六弦横排（代码绘制文字；点击整块胶囊切换选中弦） */
-@Composable
-private fun StringRow(
-    compact: Boolean,
-    selectedNo: Int,
-    onSelect: (Int) -> Unit
-) {
+private fun StringRow(compact: Boolean, state: ScreenState) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StaticTuner.strings.forEach { s ->
-            val selected = s.no == selectedNo
+            val selected = s.no == state.selectedNo
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -355,8 +402,7 @@ private fun StringRow(
                         color = if (selected) WoodPalette.Mint else WoodPalette.Wood,
                         shape = RoundedCornerShape(12.dp)
                     )
-                    // 点击热区放在装饰层之后、内容之前，保证透明区域也能命中
-                    .clickable(onClickLabel = "选择${s.no}弦 ${s.note}") { onSelect(s.no) }
+                    .clickable(onClickLabel = "选择${s.no}弦 ${s.note}") { state.onSelect(s.no) }
                     .padding(vertical = 10.dp, horizontal = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -372,20 +418,16 @@ private fun StringRow(
     }
 }
 
-/** 六弦竖排（横屏右栏），同样带点击热区 */
+/** 六弦竖排（横屏右栏） */
 @Composable
-private fun StringRowCompact(
-    modifier: Modifier = Modifier,
-    selectedNo: Int,
-    onSelect: (Int) -> Unit
-) {
+private fun StringRowCompact(modifier: Modifier = Modifier, state: ScreenState) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         StaticTuner.strings.forEach { s ->
-            val selected = s.no == selectedNo
+            val selected = s.no == state.selectedNo
             Box(
                 modifier = Modifier
                     .width(110.dp)
@@ -396,8 +438,8 @@ private fun StringRowCompact(
                         color = if (selected) WoodPalette.Mint else WoodPalette.Wood,
                         shape = RoundedCornerShape(12.dp)
                     )
-                    .clickable(onClickLabel = "选择${s.no}弦") { onSelect(s.no) }
-                    .padding(vertical = 10.dp),
+                    .clickable(onClickLabel = "选择${s.no}弦 ${s.note}") { state.onSelect(s.no) }
+                    .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -412,18 +454,21 @@ private fun StringRowCompact(
     }
 }
 
-/** 表盘：拱形底轨 + 刻度 + 绿色准确区 + 代码绘制指针 + 随选中弦变化的音名/频率 */
+/** 表盘：拱形底轨 + 刻度 + 准确区 + 指针（按实时音分偏转）+ 中央读数 */
 @Composable
-private fun GaugeBlock(modifier: Modifier = Modifier, selected: StaticTuner.Str) {
+private fun GaugeBlock(
+    modifier: Modifier = Modifier,
+    selected: StaticTuner.Str,
+    reading: TunerReading?,
+    statusText: String
+) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        // tuner_slot PNG 作为表盘底座，仅绘制不拦截点击
         Image(
             painter = painterResource(R.drawable.tuner_slot),
             contentDescription = null,
             modifier = Modifier.fillMaxSize(0.96f),
             contentScale = ContentScale.Fit
         )
-        // Canvas 绘制刻度与指针：当前为静态预览，指针恒指 0 音分；接入音频后按实时 cents 旋转
         Canvas(modifier = Modifier.fillMaxSize(0.86f)) {
             val cx = size.width / 2f
             val cy = size.height * 0.78f
@@ -456,37 +501,48 @@ private fun GaugeBlock(modifier: Modifier = Modifier, selected: StaticTuner.Str)
                     cap = StrokeCap.Round
                 )
             }
-            val needleAngle = Math.toRadians(270.0)
+            // 指针角度：-50 音分 -> 195°（左），+50 音分 -> 345°（右）
+            val cents = reading?.cents?.coerceIn(-50f, 50f) ?: 0f
+            val needleAngle = Math.toRadians((270f + (cents / 50f) * 75f).toDouble())
             val innerR = radius - stroke * 1.05f
+            val baseR = innerR - 10.dp.toPx()
             val tip = Offset(cx + innerR * kotlin.math.cos(needleAngle).toFloat(), cy + innerR * kotlin.math.sin(needleAngle).toFloat())
-            val base = Offset(cx + (innerR - 10.dp.toPx()) * kotlin.math.cos(needleAngle).toFloat(), cy + (innerR - 10.dp.toPx()) * kotlin.math.sin(needleAngle).toFloat())
-            drawLine(color = WoodPalette.Mint, start = base, end = tip, strokeWidth = 5f, cap = StrokeCap.Round)
-            drawCircle(color = WoodPalette.Mint, radius = 6.dp.toPx(), center = base)
+            val base = Offset(cx + baseR * kotlin.math.cos(needleAngle).toFloat(), cy + baseR * kotlin.math.sin(needleAngle).toFloat())
+            val needleColor = if (reading == null || reading.isInTune) WoodPalette.Mint else WoodPalette.DeepBrown
+            drawLine(color = needleColor, start = base, end = tip, strokeWidth = 5f, cap = StrokeCap.Round)
+            drawCircle(color = needleColor, radius = 6.dp.toPx(), center = base)
             drawCircle(color = WoodPalette.Cream, radius = 2.5.dp.toPx(), center = base)
         }
 
         Text(
-            text = "IN TUNE",
-            color = WoodPalette.Mint,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
+            text = when {
+                reading == null -> "READY"
+                reading.isInTune -> "IN TUNE"
+                reading.isFlat -> "TOO LOW"
+                else -> "TOO HIGH"
+            },
+            color = if (reading == null || reading.isInTune) WoodPalette.Mint else WoodPalette.DeepBrown,
+            fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp)
         )
 
-        // 中央读数随选中弦变化
         Column(
             modifier = Modifier.offset(y = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = selected.note, color = WoodPalette.DeepBrown,
+            Text(text = reading?.noteName ?: selected.note, color = WoodPalette.DeepBrown,
                 fontSize = 46.sp, fontWeight = FontWeight.Bold, lineHeight = 50.sp)
-            Text(text = "${selected.no}弦 · ${selected.note.dropLast(1)}",
-                color = WoodPalette.BrownSoft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(text = "${selected.freq} Hz", color = WoodPalette.DeepBrown,
-                fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(text = "太棒了，音准正确！", color = WoodPalette.Mint,
-                fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = if (reading == null) "${selected.no}弦 · ${selected.note.dropLast(1)}"
+                       else "${reading.stringNumber}弦 · ${formatCents(reading.cents)}¢",
+                color = WoodPalette.BrownSoft, fontSize = 14.sp, fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (reading == null) "${selected.freq} Hz"
+                       else "%.2f Hz".format(reading.frequency),
+                color = WoodPalette.DeepBrown, fontSize = 13.sp, fontWeight = FontWeight.Medium
+            )
+            Text(text = statusText, color = WoodPalette.Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
 
         Text(text = "-50 cents", color = WoodPalette.BrownSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -496,9 +552,8 @@ private fun GaugeBlock(modifier: Modifier = Modifier, selected: StaticTuner.Str)
     }
 }
 
-/** 信息面板：panel_info PNG 做底座，音名 + 频率随选中弦变化 */
 @Composable
-private fun InfoPanel(modifier: Modifier = Modifier, selected: StaticTuner.Str) {
+private fun InfoPanel(modifier: Modifier = Modifier, selected: StaticTuner.Str, reading: TunerReading?) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Image(
             painter = painterResource(R.drawable.panel_info),
@@ -507,40 +562,78 @@ private fun InfoPanel(modifier: Modifier = Modifier, selected: StaticTuner.Str) 
             contentScale = ContentScale.Fit
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = selected.note, color = WoodPalette.DeepBrown,
+            Text(text = reading?.noteName ?: selected.note, color = WoodPalette.DeepBrown,
                 fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(text = "${selected.no}弦 · ${selected.freq} Hz",
-                color = WoodPalette.BrownSoft, fontSize = 13.sp)
+            Text(
+                text = if (reading == null) "${selected.no}弦 · ${selected.freq} Hz"
+                       else "${reading.stringNumber}弦 · %.2f Hz".format(reading.frequency),
+                color = WoodPalette.BrownSoft, fontSize = 13.sp
+            )
         }
     }
 }
 
-/** 主按钮：btn_main_normal / btn_main_pressed 两态 */
 @Composable
-private fun MainButton(modifier: Modifier = Modifier) {
-    var pressed by remember { mutableStateOf(false) }
+private fun MainButton(modifier: Modifier = Modifier, state: ScreenState) {
     Box(
         modifier = modifier
             .height(56.dp)
-            .clickable(onClickLabel = if (pressed) "停止调音" else "开始调音") { pressed = !pressed },
+            .clickable(
+                onClickLabel = if (state.running) stringResource(R.string.stop_tuning) else stringResource(R.string.start_tuning),
+                onClick = state.onStartStop
+            ),
         contentAlignment = Alignment.Center
     ) {
         Image(
             painter = painterResource(
-                if (pressed) R.drawable.btn_main_pressed else R.drawable.btn_main_normal
+                if (state.running) R.drawable.btn_main_pressed else R.drawable.btn_main_normal
             ),
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit
         )
         Text(
-            text = if (pressed) "停止调音" else "开始调音",
-            color = WoodPalette.DeepBrown,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold
+            text = stringResource(if (state.running) R.string.stop_tuning else R.string.start_tuning),
+            color = WoodPalette.DeepBrown, fontSize = 18.sp, fontWeight = FontWeight.Bold
         )
     }
 }
+
+@Composable
+private fun ClickableIcon(drawable: Int, label: String, size: Dp, highlighted: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (highlighted) WoodPalette.MintLight else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(drawable),
+            contentDescription = label,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit
+        )
+    }
+}
+
+private fun formatCents(cents: Float): String =
+    if (cents >= 0f) "+${cents.toInt()}" else "${cents.toInt()}"
+
+/** 仅用于 Compose Preview 的占位状态，不参与运行时 */
+private fun previewState() = ScreenState(
+    selectedNo = 2,
+    reading = null,
+    running = false,
+    statusText = "点击下方按钮开始调音",
+    mode = TuningMode.AUTO,
+    onSelect = {},
+    onSetMode = {},
+    onStartStop = {},
+    onSettings = {},
+    onBack = {}
+)
 
 @Preview(name = "竖屏静态", showBackground = true, widthDp = 411, heightDp = 731)
 @Composable

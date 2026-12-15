@@ -21,6 +21,7 @@ fun TunerScreen(
     modifier: Modifier = Modifier
 ) {
     StaticTunerScreen(
+        viewModel = viewModel,
         modifier = modifier,
         onOpenSettings = onOpenSettings
     )
