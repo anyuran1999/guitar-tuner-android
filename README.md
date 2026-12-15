@@ -29,7 +29,7 @@
 - 传到手机后点击安装；首次安装需在系统设置中允许"安装未知来源应用"。
 - **官方包校验值（SHA-256）**：
   ```
-  35adfc5f1ba507fe0e11aabf5a71f5cb31acd574a48b1a2ecdfb94eea1b4e1c8
+  b325e213ce6030f86fbd01e1e172ba3946b9d25be7feae5bd755ce24f0bafff6
   ```
   安装前可用任意哈希校验工具核对，确保下载的包未被篡改。
 
@@ -44,9 +44,10 @@
 - **音高识别**：AudioRecord 实时采集麦克风（44.1kHz / 单声道 / PCM16），纯 Kotlin 实现的 YIN 算法，差分 + 累积均值归一化 + 抛物线插值，音高精度 ±3 音分，弹响后约 46ms 出结果。
 - **低音优化**：检测周期上限按 70Hz 设定，完整覆盖 6 弦 E2（82.41Hz），避免低频误判到低八度。
 - **六弦识别**：自动匹配 E2/A2/D3/G3/B3/E4；支持自动识别弦与手动选弦两种模式，点击六弦胶囊即可锁定目标弦（E2 82.41 / A2 110 / D3 146.83 / G3 196 / B3 246.94 / E4 329.63 Hz）。
-- **交互表盘**：木质水彩背景上的大号拱形表盘（Canvas 自绘刻度与指针），偏低左偏、偏高右偏、±5 音分居中变绿；大字号显示音名、弦号与音分状态，横竖屏各有独立布局。
-- **读数保持**：拨弦声音衰减后，最后一次有效读数保持显示约 3 秒，不再"闪一下就归零"，方便从容判读与微调；连续多帧稳定后标记"IN TUNE / 已锁定"。
-- **降噪与延迟**：RMS 能量门 + YIN 置信度双层过滤，灵敏度三档可调，轻度平滑抑制跳针。
+- **交互表盘**：木质水彩背景上的大号拱形表盘（Canvas 自绘刻度与指针），偏低左偏、偏高右偏；±5 音分为绿色安全带、±5~15 音分为黄色提示区，指针绑定平滑后音分不再乱跳；大字号显示音名、弦号与音分状态，横竖屏各有独立布局。
+- **音分偏差轨迹图**：表盘下方以滚动折线显示最近 3 秒的音分偏差，含 0 音分标准线与 ±5 音分绿带（纵轴 -50~+50¢），并实时显示当前音分、稳定平均值与状态，便于看出调音趋势。
+- **读数保持与已调准**：拨弦声音衰减后最后一次有效读数保持约 3 秒；音分经 EMA 平滑后指针稳定；连续约 0.5 秒落在 ±5 音分内才判定"已调准"。静音时画面冻结并显示"等待拨弦 / 信号弱"，不出现乱跳。
+- **降噪与延迟**：RMS 能量门 + YIN 置信度双层过滤，灵敏度三档可调；手动选弦只在目标频率附近认定，避免高八度误判。
 - **设置项**：A4 基准音 430–450Hz、深浅色跟随系统、灵敏度低/中/高三档。
 - **息屏调音**：microphone 类型前台服务 + 唤醒锁，息屏持续运行；来电或第三方占用音频时自动暂停、焦点恢复后续采。
 
@@ -135,7 +136,7 @@ A **fully offline** Android guitar tuner: open and tune, with no network, no acc
 - Transfer it to your phone and tap to install; you may need to allow "install unknown apps" on first install.
 - **Official package checksum (SHA-256)**:
   ```
-  35adfc5f1ba507fe0e11aabf5a71f5cb31acd574a48b1a2ecdfb94eea1b4e1c8
+  b325e213ce6030f86fbd01e1e172ba3946b9d25be7feae5bd755ce24f0bafff6
   ```
   Verify with any hash tool before installing to ensure the package has not been tampered with.
 
@@ -150,9 +151,10 @@ A **fully offline** Android guitar tuner: open and tune, with no network, no acc
 - **Pitch detection**: Real-time microphone capture via AudioRecord (44.1 kHz / mono / PCM16), with a pure-Kotlin YIN implementation — difference function + cumulative mean normalization + parabolic interpolation. Accuracy ±3 cents, response in about 46 ms.
 - **Low-note optimization**: The search window covers down to 70 Hz, fully including the 6th string E2 (82.41 Hz), avoiding octave errors.
 - **Six-string tuning**: Auto-matches E2/A2/D3/G3/B3/E4; supports auto-detect and manual selection — tap a string chip to lock its target frequency (E2 82.41 / A2 110 / D3 146.83 / G3 196 / B3 246.94 / E4 329.63 Hz).
-- **Analog-style gauge**: A large Canvas-drawn arc meter on a wooden watercolor background — indicator left when flat, right when sharp, centered/green within ±5 cents; large note name, string number and cents status, with separate landscape and portrait layouts.
-- **Reading hold**: After a pluck fades, the last valid reading stays on screen for about 3 seconds instead of flashing away, giving you time to read and fine-tune; consecutive stable frames mark "IN TUNE / locked".
-- **Noise filtering & low latency**: Dual filtering via RMS energy gate + YIN confidence, three sensitivity levels, and light smoothing to prevent needle jitter.
+- **Analog-style gauge**: A large Canvas-drawn arc meter on a wooden watercolor background — indicator left when flat, right when sharp; a green safe band within ±5 cents and a yellow hint band for ±5~15 cents. The needle follows smoothed cents so it no longer jitters. Large note name, string number and cents status, with separate landscape and portrait layouts.
+- **Cents trajectory chart**: Below the gauge, a scrolling line chart shows the last 3 seconds of cents deviation with a 0-cent reference line and ±5-cent green band (vertical axis -50~+50¢), alongside live current cents, stable average, and status — making tuning trends easy to read.
+- **Reading hold & in-tune confirmation**: After a pluck fades, the last valid reading stays about 3 seconds; cents are EMA-smoothed to steady the needle; only after staying within ±5 cents for about 0.5 s is "In tune" confirmed. On silence the view freezes and shows "Waiting for pluck / weak signal" instead of jumping around.
+- **Noise filtering & low latency**: Dual filtering via RMS energy gate + YIN confidence, three sensitivity levels; manual string selection only accepts frequencies near the target to avoid octave mis-detection.
 - **Settings**: A4 reference 430–450 Hz, light/dark/follow-system, and three sensitivity levels.
 - **Screen-off tuning**: microphone-type foreground service + wake lock keeps tuning running with the screen off; automatically pauses on incoming calls or when another app takes audio focus, and resumes afterwards.
 
